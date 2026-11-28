@@ -34,6 +34,15 @@ Something isn't working? Click "Advanced" and then "Copy diagnostics", and paste
 * Windows 10 or 11, 64 bit. No installation needed.
 * The program isn't code-signed yet. If Windows SmartScreen appears, click "More info" and then "Run anyway". You can check the file against the SHA256 checksum on the download page.
 
+## Uninstall
+
+FSLTL Downscaler has no installer. To remove it completely:
+
+1. If you want your original textures back, click "Restore original" first. This isn't possible after a run with "No backup". In that case, reinstall FSLTL.
+2. Delete the `FSLTL-Downscaler-Backup` folder next to your Community folder.
+3. Delete `FSLTL-Downscaler.exe`.
+4. Delete the settings folder `%APPDATA%\FSLTL-Downscaler`.
+
 ## What about AIG?
 
 FSLTL Downscaler supports FSLTL Traffic Base only. Support for AIG isn't planned. The AIG package folder contains a file named "DON'T MOVE OR MODIFY ANYTHING IN THIS DIRECTORY". AIG's `Copyright.txt` also says that installed files must not be modified without the written permission of the author. I respect that.
