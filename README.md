@@ -34,6 +34,10 @@ Something isn't working? Click "Advanced" and then "Copy diagnostics", and paste
 * Windows 10 or 11, 64 bit. No installation needed.
 * The program isn't code-signed yet. If Windows SmartScreen appears, click "More info" and then "Run anyway". You can check the file against the SHA256 checksum on the download page.
 
+## What about AIG?
+
+FSLTL Downscaler supports FSLTL Traffic Base only. Support for AIG isn't planned. The AIG package folder contains a file named "DON'T MOVE OR MODIFY ANYTHING IN THIS DIRECTORY". AIG's `Copyright.txt` also says that installed files must not be modified without the written permission of the author. I respect that.
+
 ## Building from source
 
 Requires the .NET 10 SDK.
