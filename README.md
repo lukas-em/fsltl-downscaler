@@ -12,11 +12,12 @@ Example: FSLTL 1.7.0 at 1024 px shrinks from 55.9 GB to 5.9 GB.
 2. Unzip the archive to any folder, for example your Desktop. Don't put it into your Community folder.
 3. Double-click `FSLTL-Downscaler.exe`.
 4. The tool finds FSLTL for MSFS 2020 and MSFS 2024 automatically. If you have both, click "Change" to switch. If FSLTL isn't found, click "Change" and select the `fsltl-traffic-base` folder inside your Community folder. Linked folders (e.g. Addon Linker) are supported.
-5. Choose a texture size and click "Downscale".
+5. Choose a texture size: 2048 (High quality), 1024 (Recommended) or 512 (Max performance). The tool shows the resulting size before you start. Click "Downscale".
+6. On your first run, choose how the original textures are kept. "Folder" is preselected and recommended. See [Safety](#safety) for the options.
 
-Click "Restore original" to put the original textures back. A ZIP backup is unpacked for this and needs the full size of the originals as free space. After an FSLTL update the full-size textures are back. Just run the tool again. The tool tells you when an old backup from before the update is left over and offers to delete it.
+Click "Restore original" to put the original textures back. A progress bar shows how far it is. A ZIP backup is unpacked for this and needs the full size of the originals as free space. After an FSLTL update the full-size textures are back. Just run the tool again. The tool tells you when an old backup from before the update is left over and offers to delete it.
 
-Something isn't working? Click "Advanced" and then "Copy diagnostics", and paste the text into your comment on Flightsim.to or into a GitHub issue.
+Something isn't working? Open "Advanced options", click "Copy diagnostics" and paste the text into your comment on Flightsim.to or into a GitHub issue. It contains folder paths, which may include your Windows user name. If a run without backup was interrupted, the tool shows "Repair package". It brings `layout.json` and `manifest.json` back in line with the textures on disk.
 
 ## How it works
 
@@ -28,11 +29,15 @@ Something isn't working? Click "Advanced" and then "Copy diagnostics", and paste
 
 ## Safety
 
-* Under "Advanced options" you choose how the originals are kept: **Folder** (fast, takes as much space as the originals), **ZIP** (compressed after the run, FSLTL textures shrink to about a fifth, every file is checked against its original before the folder is removed) or **No backup** (originals are deleted, "Restore original" isn't possible). An existing folder backup can be compressed later with "Compress to ZIP".
+* Before your first run you choose how the originals are kept. You can change this later under "Advanced options".
+  * **Folder** (recommended, preselected): fast, takes as much space as the originals.
+  * **ZIP**: compressed after the run, FSLTL textures shrink to about a fifth. Every file is checked against its original before the folder is removed. An existing folder backup can be converted later with "Compress to ZIP".
+  * **No backup** (not recommended, at your own risk): originals are deleted, "Restore original" isn't possible. To get them back, reinstall FSLTL.
 * With a folder or ZIP backup, every original file is moved to `FSLTL-Downscaler-Backup` next to your Community folder before anything is replaced. If FSLTL is linked into the Community folder, the backup is created on the same drive as the real FSLTL folder. If you move the FSLTL folder later, the tool still finds its backup. Disk space is only freed once you delete the backup with the "Delete backup" button. After that, "Restore original" is no longer possible.
 * No internet access, no admin rights, no telemetry.
 * Windows 10 or 11, 64 bit. No installation needed.
 * The program isn't code-signed yet. If Windows SmartScreen appears, click "More info" and then "Run anyway". You can check the file against the SHA256 checksum on the download page.
+* Some antivirus programs may warn about a brand-new release, because unsigned files don't have a reputation yet. Each release on Flightsim.to links a VirusTotal scan of `FSLTL-Downscaler.exe`.
 
 ## Uninstall
 
@@ -84,7 +89,7 @@ The program code, the description and the preview graphics were created with the
 
 ## Disclaimer
 
-Use at your own risk. This tool changes files of your FSLTL installation. It keeps a backup of every original file, but it comes without any warranty.
+Use at your own risk. This tool changes files of your FSLTL installation. Unless you choose "No backup", it keeps a backup of every original file. It comes without any warranty.
 
 FSLTL Downscaler isn't affiliated with FSLTL and doesn't contain or distribute any FSLTL files.
 
