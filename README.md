@@ -67,14 +67,14 @@ Official releases are built by GitHub Actions (`.github/workflows/release.yml`) 
 
 ## Code signing policy
 
-FSLTL Downscaler is applying to the SignPath Foundation open source program. Until the application is approved, all releases are unsigned.
+FSLTL Downscaler isn't code-signed at the moment. Free code signing through the [SignPath Foundation](https://signpath.org/) open source program is planned for a later version.
 
-Once approved: Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+Official releases are built by GitHub Actions from this repository. Every release comes with the SHA256 checksum of `FSLTL-Downscaler.exe`.
+
+Once signing is available, only these GitHub Actions builds will be signed. Every signing request will be approved by hand.
 
 * Authors and reviewers: [lukas-em](https://github.com/lukas-em)
 * Approvers: [lukas-em](https://github.com/lukas-em)
-
-Only binaries built by GitHub Actions from this repository will be signed. Every signing request will be approved by hand.
 
 **Privacy:** This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 
