@@ -7,11 +7,55 @@ namespace FsltlDownscaler.Pipeline;
 public static class Restorer
 {
     /// <summary>
+    /// Undoes several runs on top of each other, newest first (see <see cref="PackageStatus.RestoreChain"/>).
+    /// Each run puts back the files and layout.json the run before it left behind, so after the last one
+    /// the package is as it was before the first run. Returns the files written back (a texture changed by
+    /// two runs counts twice) and the different textures that are back.
+    /// </summary>
+    public static (int Files, int Textures) RestoreChain(PackageContext pkg, IReadOnlyList<BackupSession> chain, bool force, Action<string> log,
+        IProgress<(int Done, int Total)>? progress = null)
+    {
+        if (chain.Count == 0)
+        {
+            throw new UserException("No backup to restore found.");
+        }
+
+        int total = Math.Max(1, chain.Sum(s => s.Info.FilesReplaced));
+        int offset = 0;
+        int restored = 0;
+        var textures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var session in chain)
+        {
+            if (chain.Count > 1)
+            {
+                log($"Undoing the {session.Info.Target} px run of {session.Info.StartedUtc.ToLocalTime():yyyy-MM-dd HH:mm} ...");
+            }
+
+            int start = offset;
+            var step = progress is null
+                ? null
+                : new SyncProgress<(int Done, int Total)>(p => progress.Report((Math.Min(total, start + p.Done), total)));
+
+            // Only the newest run can have been changed from outside. The older ones are checked against
+            // the layout.json the newer run just put back, which always matches.
+            restored += Restore(pkg, session, force, log, step, textures);
+            offset += session.Info.FilesReplaced;
+        }
+
+        return (restored, textures.Count);
+    }
+
+    private sealed class SyncProgress<T>(Action<T> report) : IProgress<T>
+    {
+        public void Report(T value) => report(value);
+    }
+
+    /// <summary>
     /// Puts every backed-up original back (from files/ or files.zip) and restores layout.json and manifest.json.
     /// Refuses if the package was changed after the run (e.g. FSLTL update), unless forced.
     /// </summary>
     public static int Restore(PackageContext pkg, BackupSession session, bool force, Action<string> log,
-        IProgress<(int Done, int Total)>? progress = null)
+        IProgress<(int Done, int Total)>? progress = null, ISet<string>? restoredPaths = null)
     {
         if (session.Info.Status == "restored")
         {
@@ -50,7 +94,7 @@ public static class Restorer
 
         session.TidyUp();
         bool fromZip = session.IsZip && File.Exists(session.ZipPath);
-        int restored = fromZip ? RestoreFromZip(pkg, session, log, progress) : RestoreFromFolder(pkg, session, log, progress);
+        int restored = fromZip ? RestoreFromZip(pkg, session, log, progress, restoredPaths) : RestoreFromFolder(pkg, session, log, progress, restoredPaths);
 
         File.Copy(metaLayout, pkg.LayoutPath, overwrite: true);
         File.Copy(metaManifest, pkg.ManifestPath, overwrite: true);
@@ -70,7 +114,7 @@ public static class Restorer
     }
 
     private static int RestoreFromFolder(PackageContext pkg, BackupSession session, Action<string> log,
-        IProgress<(int Done, int Total)>? progress)
+        IProgress<(int Done, int Total)>? progress, ISet<string>? restoredPaths)
     {
         var files = session.BackedUpFiles().ToList();
         bool sameVolume = PathResolver.SameVolume(session.FilesDir, pkg.Root);
@@ -96,6 +140,7 @@ public static class Restorer
             string target = Path.Combine(pkg.Root, rel);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             BackupSession.MoveOver(backup, target, sameVolume);
+            restoredPaths?.Add(target);
             restored++;
             if (restored % 10 == 0 || restored == files.Count)
             {
@@ -116,7 +161,7 @@ public static class Restorer
     /// Can be run again after an interruption: files that are already back are simply written once more.
     /// </summary>
     private static int RestoreFromZip(PackageContext pkg, BackupSession session, Action<string> log,
-        IProgress<(int Done, int Total)>? progress)
+        IProgress<(int Done, int Total)>? progress, ISet<string>? restoredPaths)
     {
         using var zip = ZipFile.OpenRead(session.ZipPath);
         var times = session.ReadZipIndex();
@@ -165,6 +210,7 @@ public static class Restorer
                 File.SetLastWriteTimeUtc(target, DateTime.FromFileTimeUtc(fileTime));
             }
 
+            restoredPaths?.Add(target);
             restored++;
             if (restored % 10 == 0 || restored == entries.Count)
             {

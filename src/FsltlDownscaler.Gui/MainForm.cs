@@ -30,6 +30,9 @@ internal sealed class MainForm : Form
 
     private Theme _t = Theme.Current;
 
+    /// <summary>Set once the user switched light/dark with the header button. Until the next start, Windows changes are ignored.</summary>
+    private bool _themePickedByHand;
+
     // Header
     private readonly PictureBox _logo = new() { SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(44, 44), Margin = new Padding(0, 0, 12, 0) };
     private readonly Label _title = new() { AutoSize = true, Text = AppName, Margin = new Padding(0, 2, 0, 0) };
@@ -72,6 +75,8 @@ internal sealed class MainForm : Form
     private readonly LinkLabel _advancedLink = new() { AutoSize = true, Margin = new Padding(2, 12, 0, 0) };
     private readonly LinkLabel _detailsLink = new() { AutoSize = true, Margin = new Padding(20, 12, 0, 0) };
     private readonly LinkLabel _aboutLink = new() { AutoSize = true, Text = "About", Margin = new Padding(0, 2, 0, 0) };
+    private readonly LinkLabel _themeLink = new() { AutoSize = true, Margin = new Padding(0, 3, 10, 0) };
+    private readonly ToolTip _themeTip = new() { InitialDelay = 300 };
 
     // Advanced
     private readonly CardPanel _advCard = new() { Visible = false };
@@ -203,6 +208,7 @@ internal sealed class MainForm : Form
         headerTop.Controls.Add(_version);
         headerTop.Controls.Add(_profileLink);
         var headerLinks = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0), Anchor = AnchorStyles.Right | AnchorStyles.Top };
+        headerLinks.Controls.Add(_themeLink);
         headerLinks.Controls.Add(_aboutLink);
         header.Controls.Add(headerTop, 2, 0);
         header.Controls.Add(headerLinks, 2, 1);
@@ -335,6 +341,9 @@ internal sealed class MainForm : Form
             l.Font = new Font(GlyphFont, 15f);
         }
 
+        _themeLink.Font = new Font(GlyphFont, 9.5f);
+        UpdateThemeLink();
+
         foreach (var small in new Control[] { _subtitle, _version, _profileLink, _aboutLink, _pkgPath, _sizeDetail, _footer, _backupLabel, _backupSizeLabel, _diagLabel, _compressLink })
         {
             small.Font = new Font("Segoe UI", 9f);
@@ -359,6 +368,7 @@ internal sealed class MainForm : Form
             using var about = new DisclaimerForm(_t, firstStart: false, Icon);
             about.ShowDialog(this);
         };
+        _themeLink.LinkClicked += (_, _) => ToggleTheme();
         HandleCreated += (_, _) => ApplyNativeTheme();
         _log.HandleCreated += (_, _) => NativeMethods.SetControlTheme(_log, _t.Dark);
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
@@ -408,20 +418,43 @@ internal sealed class MainForm : Form
             return;
         }
 
+        // A mode picked by hand stays, whatever Windows does.
+        if (_themePickedByHand)
+        {
+            return;
+        }
+
         var next = Theme.Current;
         if (next.Dark == _t.Dark || !IsHandleCreated)
         {
             return;
         }
 
-        BeginInvoke(new Action(() =>
-        {
-            _t = next;
-            ApplyTheme();
-            ApplyNativeTheme();
-            UpdateUi();
-            Invalidate(true);
-        }));
+        BeginInvoke(new Action(() => SwitchTheme(next)));
+    }
+
+    private void SwitchTheme(Theme next)
+    {
+        _t = next;
+        UpdateThemeLink();
+        ApplyTheme();
+        ApplyNativeTheme();
+        UpdateUi();
+        Invalidate(true);
+    }
+
+    /// <summary>The small button in the header: switches between light and dark. Each start follows Windows again.</summary>
+    private void ToggleTheme()
+    {
+        _themePickedByHand = true;
+        SwitchTheme(_t.Dark ? Theme.Light : Theme.DarkTheme);
+    }
+
+    private void UpdateThemeLink()
+    {
+        // Segoe MDL2 Assets: the moon switches to dark mode, the sun to light mode.
+        _themeLink.Text = _t.Dark ? "\uE706" : "\uE708";
+        _themeTip.SetToolTip(_themeLink, _t.Dark ? "Switch to light mode" : "Switch to dark mode");
     }
 
     /// <summary>Shows the risk notice unless the user chose not to see it again. Returns false if the user chose Exit.</summary>
@@ -494,7 +527,7 @@ internal sealed class MainForm : Form
             l.BackColor = Color.Transparent;
         }
 
-        foreach (var link in new[] { _advancedLink, _detailsLink, _aboutLink, _profileLink, _openBackupLink, _diagLink, _compressLink, _bannerAction, _bannerClose })
+        foreach (var link in new[] { _themeLink, _advancedLink, _detailsLink, _aboutLink, _profileLink, _openBackupLink, _diagLink, _compressLink, _bannerAction, _bannerClose })
         {
             link.LinkColor = _t.Accent;
             link.ActiveLinkColor = _t.AccentHover;
@@ -749,13 +782,23 @@ internal sealed class MainForm : Form
             var p = Planner.PlanFor(_scan, s.Px, _mipsBox.Checked);
             tile.Subtitle = p.ToProcess.Any()
                 ? $"{s.Label} · ~{Gb1(_status.PackageSize - p.Saving)}"
-                : $"{s.Label} · no change";
+                : NeedsRestoreFor(s.Px)
+                    ? $"{s.Label} · restore first"
+                    : $"{s.Label} · no change";
             if (s.Px == _target)
             {
                 _plan = p;
             }
         }
     }
+
+    /// <summary>
+    /// The package was downscaled by this tool to less than <paramref name="px"/>. Going up again needs the
+    /// originals, so "Restore original" comes first. Downscaling can only make textures smaller.
+    /// </summary>
+    private bool NeedsRestoreFor(int px) =>
+        _status is { Kind: PackageKind.DownscaledByTool, Target: { } current } && px > current
+        && _status.RestoreChain.Count > 0;
 
     private static string Describe(PackageStatus s) => s.Kind switch
     {
@@ -883,7 +926,9 @@ internal sealed class MainForm : Form
             else
             {
                 _sizeRight.Text = Gb1(total);
-                _sizeDetail.Text = $"All textures are already {_target} px or smaller.";
+                _sizeDetail.Text = NeedsRestoreFor(_target)
+                    ? $"The textures are at {_status.Target} px now. Use \"Restore original\" first, then downscale to {_target} px."
+                    : $"All textures are already {_target} px or smaller.";
             }
 
             _bar.Value = total > 0 ? (double)after / total : 0;
@@ -903,7 +948,7 @@ internal sealed class MainForm : Form
             PrimaryMode.ChooseFolder => ("Choose FSLTL folder", true, true),
             PrimaryMode.Checking => ("Checking textures…", false, true),
             PrimaryMode.Downscale => ($"Downscale to {_target} px", true, true),
-            PrimaryMode.NothingToDo => ($"Already {_target} px or smaller", false, true),
+            PrimaryMode.NothingToDo => (NeedsRestoreFor(_target) ? "Restore original first" : $"Already {_target} px or smaller", false, true),
             PrimaryMode.Restore => ("Restore original", true, true),
             PrimaryMode.Repair => ("Repair package", true, true),
             PrimaryMode.Cancel => (cancelRequested ? "Cancelling…" : "Cancel", !cancelRequested, false),
@@ -1384,7 +1429,9 @@ internal sealed class MainForm : Form
     private async Task RestoreAsync()
     {
         var session = _status?.Restorable;
-        if (_pkg is null || session is null)
+        var chain = _status?.RestoreChain ?? [];
+        bool reachesOriginal = _status?.RestoreReachesOriginal ?? true;
+        if (_pkg is null || session is null || chain.Count == 0)
         {
             return;
         }
@@ -1400,14 +1447,24 @@ internal sealed class MainForm : Form
             return;
         }
 
+        string nl = Environment.NewLine;
+        int files = chain.Sum(s => s.Info.FilesReplaced);
+        var zips = chain.Where(s => s.IsZip).ToList();
+        string runs = chain.Count == 1
+            ? $"from the run of {session.Info.StartedUtc.ToLocalTime():yyyy-MM-dd HH:mm} are restored."
+            : $"are restored. This undoes {chain.Count} runs: " +
+              string.Join(", ", chain.Select(s => $"{s.Info.Target} px on {s.Info.StartedUtc.ToLocalTime():yyyy-MM-dd}")) + ".";
         string question =
-            $"Put the original textures back?{Environment.NewLine}{Environment.NewLine}" +
-            $"{session.Info.FilesReplaced:N0} textures, layout.json and manifest.json from the run of " +
-            $"{session.Info.StartedUtc.ToLocalTime():yyyy-MM-dd HH:mm} are restored." +
-            (session.IsZip
-                ? $"{Environment.NewLine}{Environment.NewLine}The textures are unpacked from the ZIP file. This needs about " +
-                  $"{SizeText(session.Info.BytesBefore)} of free space and takes a few minutes. The ZIP file is removed afterwards."
-                : string.Empty);
+            $"Put the original textures back?{nl}{nl}" +
+            $"{files:N0} textures, layout.json and manifest.json {runs}" +
+            (zips.Count > 0
+                ? $"{nl}{nl}The textures are unpacked from the ZIP file. This needs about " +
+                  $"{SizeText(zips.Max(s => s.Info.BytesBefore))} of free space and takes a few minutes. The ZIP file is removed afterwards."
+                : string.Empty) +
+            (reachesOriginal
+                ? string.Empty
+                : $"{nl}{nl}An earlier run was made without a backup. The textures go back to the state after that run, " +
+                  "not to the full-size originals.");
         if (MessageBox.Show(this, question, AppName, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
         {
             return;
@@ -1415,7 +1472,7 @@ internal sealed class MainForm : Form
 
         _banner.Visible = false;
         _busy = true;
-        SetProgress(session.IsZip ? "Restoring from ZIP" : "Restoring", "original textures", (0, Math.Max(1, session.Info.FilesReplaced)));
+        SetProgress(zips.Count > 0 ? "Restoring from ZIP" : "Restoring", "original textures", (0, Math.Max(1, files)));
         UpdateUi();
         var barProgress = new Progress<(int Done, int Total)>(p =>
         {
@@ -1434,10 +1491,17 @@ internal sealed class MainForm : Form
                 {
                     var logProgress = new Progress<string>(Log);
                     bool f = force;
-                    int n = await Task.Run(() => Restorer.Restore(pkg, session, f,
+                    // Undo every run of the chain, not only the newest. After 1024 px and then 512 px,
+                    // undoing only the 512 px run would leave the package at 1024 px.
+                    var todo = chain.Where(s => s.Info.Status != "restored").ToList();
+                    var (n, textures) = await Task.Run(() => Restorer.RestoreChain(pkg, todo, f,
                         msg => ((IProgress<string>)logProgress).Report(msg), barProgress));
-                    Log($"Restored {n:N0} files plus layout.json and manifest.json.");
-                    ShowBanner(GlyphOk, _t.Success, _t.SuccessSoft, "The original textures are back.");
+                    Log(todo.Count == 1
+                        ? $"Restored {n:N0} files plus layout.json and manifest.json."
+                        : $"{todo.Count} runs undone, {textures:N0} textures back to original, plus layout.json and manifest.json.");
+                    ShowBanner(GlyphOk, _t.Success, _t.SuccessSoft, reachesOriginal
+                        ? "The original textures are back."
+                        : "The textures are back to the state before your later runs. An earlier run was made without a backup.");
                     break;
                 }
                 catch (UserException ex) when (!force && ex.Message.Contains("changed after", StringComparison.Ordinal))

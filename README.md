@@ -15,7 +15,7 @@ Example: FSLTL 1.7.0 at 1024 px shrinks from 55.9 GB to 5.9 GB.
 5. Choose a texture size: 2048 (High quality), 1024 (Recommended) or 512 (Max performance). The tool shows the resulting size before you start. Click "Downscale".
 6. On your first run, choose how the original textures are kept. "Folder" is preselected and recommended. See [Safety](#safety) for the options.
 
-Click "Restore original" to put the original textures back. A progress bar shows how far it is. A ZIP backup is unpacked for this and needs the full size of the originals as free space. After an FSLTL update the full-size textures are back. Just run the tool again. The tool tells you when an old backup from before the update is left over and offers to delete it.
+Click "Restore original" to put the original textures back. If you downscaled more than once (e.g. first 1024 px, then 512 px), all runs are undone in one go. A progress bar shows how far it is. A ZIP backup is unpacked for this and needs the full size of the originals as free space. After an FSLTL update the full-size textures are back. Just run the tool again. The tool tells you when an old backup from before the update is left over and offers to delete it.
 
 Something isn't working? Open "Advanced options", click "Copy diagnostics" and paste the text into your comment on Flightsim.to or into a GitHub issue. It contains folder paths, which may include your Windows user name. If a run without backup was interrupted, the tool shows "Repair package". It brings `layout.json` and `manifest.json` back in line with the textures on disk.
 

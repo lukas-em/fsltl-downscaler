@@ -44,8 +44,10 @@ Under "Advanced options" you can choose how the originals are kept:
   reinstall FSLTL.
 
 UNDO
-Click "Restore original" to put the original textures back. A ZIP backup is
-unpacked for this and needs the full size of the originals as free space.
+Click "Restore original" to put the original textures back. If you
+downscaled more than once (e.g. first 1024 px, then 512 px), all runs are
+undone in one go. A ZIP backup is unpacked for this and needs the full size
+of the originals as free space.
 
 AFTER AN FSLTL UPDATE
 The FSLTL installer brings back the full-size textures. Run the tool again.

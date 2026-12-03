@@ -157,10 +157,21 @@ internal static class Program
     private static int Restore(PackageContext pkg, Options o)
     {
         SystemChecks.EnsureSimulatorNotRunning();
-        var session = Sessions(pkg, o).FirstOrDefault(s => s.Info.Status != "restored")
+        var sessions = Sessions(pkg, o);
+        var session = sessions.FirstOrDefault(s => s.Info.Status != "restored")
             ?? throw new UserException("No backup to restore found.");
 
-        Console.WriteLine($"Restoring from {session.Dir} (status {session.Info.Status}, {session.Info.FilesReplaced} files)");
+        // Runs on top of each other (e.g. 1024 px, then 512 px) are all undone, newest first.
+        var chain = PackageInspector.RestorablePart(PackageInspector.Chain(sessions, session));
+        if (chain.Count == 0)
+        {
+            throw new UserException("The last run was made without a backup, so the original textures can't be restored.");
+        }
+
+        foreach (var s in chain)
+        {
+            Console.WriteLine($"Restoring from {s.Dir} (status {s.Info.Status}, {s.Info.FilesReplaced} files)");
+        }
         if (!o.Yes)
         {
             Console.Write("Type YES to restore: ");
@@ -171,8 +182,10 @@ internal static class Program
             }
         }
 
-        int n = Restorer.Restore(pkg, session, o.Force, Console.WriteLine);
-        Console.WriteLine($"Restored {n} files plus layout.json and manifest.json.");
+        var (n, textures) = Restorer.RestoreChain(pkg, chain, o.Force, Console.WriteLine);
+        Console.WriteLine(chain.Count == 1
+            ? $"Restored {n} files plus layout.json and manifest.json."
+            : $"{chain.Count} runs undone, {textures} textures back to original, plus layout.json and manifest.json.");
         Console.WriteLine();
         return Verify(pkg);
     }

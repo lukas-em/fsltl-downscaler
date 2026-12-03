@@ -58,6 +58,19 @@ public sealed record PackageStatus(
     /// <summary>The last run was made without a backup. "Restore original" is not possible.</summary>
     public bool LastRunWithoutBackup { get; init; }
 
+    /// <summary>
+    /// The runs "Restore original" undoes, newest first. Usually one run. After runs on top of each other
+    /// (e.g. 1024 px, later 512 px) it holds all of them, so the textures really end up original again.
+    /// Stops before a run without backup.
+    /// </summary>
+    public IReadOnlyList<BackupSession> RestoreChain { get; init; } = [];
+
+    /// <summary>
+    /// True when restoring the whole chain brings back the textures as FSLTL installed them.
+    /// False when a run without backup is in the way: restoring then only goes back to the state before the later runs.
+    /// </summary>
+    public bool RestoreReachesOriginal { get; init; } = true;
+
     /// <summary>Backups that keep their originals in a folder and could be packed into a ZIP file.</summary>
     public IEnumerable<BackupSession> Compressible =>
         Backups.Where(b => !b.IsZip && b.Info.FilesReplaced > 0 && b.Info.Status is "completed" or "cancelled" or "failed");
@@ -93,6 +106,8 @@ public static class PackageInspector
                 MovedFrom = r is not null && r.IsFromOtherFolder(pkg) ? r.Info.PackageRoot : null,
                 Repairable = repairable,
                 LastRunWithoutBackup = noBackup,
+                RestoreChain = r is null ? [] : RestorablePart(Chain(sessions, r)),
+                RestoreReachesOriginal = r is null || Chain(sessions, r).All(s => !s.IsNoBackup),
             };
 
         var interrupted = sessions.FirstOrDefault(s => s.Info.Status is "running" or "incomplete");
@@ -130,14 +145,26 @@ public static class PackageInspector
     /// </summary>
     private static List<BackupSession> OlderThanChain(List<BackupSession> sessions, BackupSession latest)
     {
-        var candidates = sessions
-            .Where(s => s != latest && s.Info.Status is "completed" or "cancelled" or "failed")
+        var chain = Chain(sessions, latest).ToHashSet();
+        return sessions
+            .Where(s => !chain.Contains(s) && s.Info.Status is "completed" or "cancelled" or "failed")
             .OrderByDescending(s => s.Info.StartedUtc)
             .ToList();
+    }
 
-        var chain = new HashSet<BackupSession> { latest };
+    /// <summary>
+    /// The chain of runs that ends with <paramref name="latest"/>, newest first. Includes runs without backup.
+    /// </summary>
+    public static List<BackupSession> Chain(IReadOnlyList<BackupSession> sessions, BackupSession latest)
+    {
+        var candidates = sessions
+            .Where(s => s != latest && s.Info.Status is "completed" or "cancelled" or "failed")
+            .Where(s => s.Info.StartedUtc < latest.Info.StartedUtc)
+            .OrderByDescending(s => s.Info.StartedUtc);
+
+        var chain = new List<BackupSession> { latest };
         string expected = latest.Info.OriginalLayoutSha256;
-        foreach (var s in candidates.Where(s => s.Info.StartedUtc < latest.Info.StartedUtc))
+        foreach (var s in candidates)
         {
             if (!string.Equals(s.Info.FinalLayoutSha256, expected, StringComparison.OrdinalIgnoreCase))
             {
@@ -148,6 +175,10 @@ public static class PackageInspector
             expected = s.Info.OriginalLayoutSha256;
         }
 
-        return candidates.Where(s => !chain.Contains(s)).ToList();
+        return chain;
     }
+
+    /// <summary>The part of a chain that can be restored: everything up to the first run without backup.</summary>
+    public static List<BackupSession> RestorablePart(IEnumerable<BackupSession> chain) =>
+        chain.TakeWhile(s => !s.IsNoBackup).ToList();
 }
