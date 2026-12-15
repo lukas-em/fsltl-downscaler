@@ -30,6 +30,13 @@ public sealed class SessionInfo
 
     /// <summary>Bytes of files.zip once the backup is compressed.</summary>
     public long ZipBytes { get; set; }
+
+    /// <summary>
+    /// Textures this run replaced without keeping them, because an older run of the same restore chain already holds
+    /// their original (e.g. 1024 px, later 512 px: the 1024 px files aren't needed to get back to the original).
+    /// A run with such files can only be restored together with the older runs.
+    /// </summary>
+    public int FilesKeptInOlderBackup { get; set; }
 }
 
 /// <summary>
@@ -91,6 +98,12 @@ public sealed class BackupSession
 
         string name = $"{Path.GetFileName(pkg.Root)}_{DateTime.Now:yyyyMMdd-HHmmss}";
         string dir = Path.Combine(full, name);
+        for (int i = 2; Directory.Exists(dir); i++)
+        {
+            // Two runs within the same second (e.g. from a script) get their own folders.
+            dir = Path.Combine(full, $"{name}-{i}");
+        }
+
         Directory.CreateDirectory(dir);
 
         var info = new SessionInfo
@@ -263,15 +276,19 @@ public sealed class BackupSession
     /// If step 3 fails the original is moved back.
     /// Without backup the tmp file replaces the original in one step and the original is gone.
     /// </summary>
-    public void ReplaceFile(PackageContext pkg, string fullPath, byte[] newContent)
+    /// <param name="originalHeldElsewhere">
+    /// An older run of the same restore chain already holds the original of this file. The current file is
+    /// replaced without a backup, like in a run without backup.
+    /// </param>
+    public void ReplaceFile(PackageContext pkg, string fullPath, byte[] newContent, bool originalHeldElsewhere = false)
     {
         string rel = pkg.Relative(fullPath);
         string tmp = Path.Combine(TmpDir, Guid.NewGuid().ToString("N") + ".dds");
-        if (IsNoBackup)
+        if (IsNoBackup || originalHeldElsewhere)
         {
             WriteTmp(tmp, newContent);
             ReplaceWithoutBackup(pkg, tmp, fullPath, newContent.LongLength);
-            Journal($"replaced\t{rel}\t{newContent.LongLength}\tno backup");
+            Journal($"replaced\t{rel}\t{newContent.LongLength}\t{(IsNoBackup ? "no backup" : "original in older backup")}");
             return;
         }
 
@@ -422,6 +439,32 @@ public sealed class BackupSession
         {
             // Not critical. The tmp folder is outside the package.
         }
+    }
+
+    /// <summary>Original textures this run keeps itself (not counting the ones left to an older run).</summary>
+    public int OwnOriginals => Math.Max(0, Info.FilesReplaced - Info.FilesKeptInOlderBackup);
+
+    /// <summary>This run left some originals to older runs and can only be restored together with them.</summary>
+    public bool DependsOnOlderBackup => Info.FilesKeptInOlderBackup > 0;
+
+    /// <summary>
+    /// Package-relative paths (with /) of the originals in this backup, from files/ or files.zip.
+    /// Empty for a run without backup.
+    /// </summary>
+    public IEnumerable<string> HeldPaths()
+    {
+        if (IsNoBackup)
+        {
+            return [];
+        }
+
+        if (IsZip && File.Exists(ZipPath))
+        {
+            using var zip = ZipFile.OpenRead(ZipPath);
+            return zip.Entries.Where(e => !string.IsNullOrEmpty(e.Name)).Select(e => e.FullName.Replace('\\', '/')).ToList();
+        }
+
+        return BackedUpFiles().Select(EntryName).ToList();
     }
 
     public IEnumerable<string> BackedUpFiles() =>

@@ -20,7 +20,15 @@ public static class Restorer
             throw new UserException("No backup to restore found.");
         }
 
-        int total = Math.Max(1, chain.Sum(s => s.Info.FilesReplaced));
+        // A run that left originals to an older run can't be the end of the way back.
+        if (chain[^1].DependsOnOlderBackup)
+        {
+            throw new UserException(
+                $"The {chain[^1].Info.Target} px run relies on the backup of an earlier run, which is missing. " +
+                "The original textures can't be restored completely. To get them back, use \"Repair\" in the FSLTL Installer or reinstall FSLTL.");
+        }
+
+        int total = Math.Max(1, chain.Sum(s => s.OwnOriginals));
         int offset = 0;
         int restored = 0;
         var textures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -39,7 +47,7 @@ public static class Restorer
             // Only the newest run can have been changed from outside. The older ones are checked against
             // the layout.json the newer run just put back, which always matches.
             restored += Restore(pkg, session, force, log, step, textures);
-            offset += session.Info.FilesReplaced;
+            offset += session.OwnOriginals;
         }
 
         return (restored, textures.Count);
@@ -54,7 +62,7 @@ public static class Restorer
     /// Puts every backed-up original back (from files/ or files.zip) and restores layout.json and manifest.json.
     /// Refuses if the package was changed after the run (e.g. FSLTL update), unless forced.
     /// </summary>
-    public static int Restore(PackageContext pkg, BackupSession session, bool force, Action<string> log,
+    private static int Restore(PackageContext pkg, BackupSession session, bool force, Action<string> log,
         IProgress<(int Done, int Total)>? progress = null, ISet<string>? restoredPaths = null)
     {
         if (session.Info.Status == "restored")
@@ -66,7 +74,7 @@ public static class Restorer
         {
             throw new UserException(
                 "This run was made without a backup, so the original textures can't be restored. " +
-                "To get them back, reinstall FSLTL with its installer.");
+                "To get them back, use \"Repair\" in the FSLTL Installer or reinstall FSLTL.");
         }
 
         if (session.Info.FinalLayoutSha256 is { } finalHash && !force)

@@ -73,7 +73,7 @@ public sealed record PackageStatus(
 
     /// <summary>Backups that keep their originals in a folder and could be packed into a ZIP file.</summary>
     public IEnumerable<BackupSession> Compressible =>
-        Backups.Where(b => !b.IsZip && b.Info.FilesReplaced > 0 && b.Info.Status is "completed" or "cancelled" or "failed");
+        Backups.Where(b => !b.IsZip && b.OwnOriginals > 0 && b.Info.Status is "completed" or "cancelled" or "failed");
 }
 
 /// <summary>Works out what state a package is in, for a clear status line in the UI.</summary>
@@ -99,7 +99,7 @@ public static class PackageInspector
             {
                 Backups = real,
                 BackupBytes = backupBytes,
-                BackupFiles = real.Sum(s => s.Info.FilesReplaced),
+                BackupFiles = real.Sum(s => s.OwnOriginals),
                 Leftovers = [.. leftovers, .. unusedRuns],
                 Outdated = outdated,
                 OutdatedBytes = outdated.Sum(s => sizes[s.Dir]),

@@ -48,7 +48,8 @@ UNDO
 Click "Restore original" to put the original textures back. If you
 downscaled more than once (e.g. first 1024 px, then 512 px), all runs are
 undone in one go. A ZIP backup is unpacked for this and needs the full size
-of the originals as free space.
+of the originals as free space. A second run only backs up textures that
+aren't in the backup yet, so it takes almost no extra space.
 
 FSLTL INSTALLER
 FSLTL 1.7.3 and newer come with their own installer. The tool works with it,

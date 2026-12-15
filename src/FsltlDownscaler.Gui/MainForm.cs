@@ -1223,8 +1223,20 @@ internal sealed class MainForm : Form
 
         try
         {
+            var status = _status;
             var result = await Task.Run(() =>
-                Runner.Execute(pkg, plan, backupBase, msg => ((IProgress<string>)logProgress).Report(msg), ct, barProgress, mode));
+            {
+                // On top of an earlier run, textures whose original is already backed up aren't backed up again.
+                var held = mode == BackupMode.None || status is null ? new HashSet<string>() : Runner.HeldByChain(status);
+                int overlap = plan.ToProcess.Count(i => held.Contains(LayoutFile.Normalize(i.RelPath)));
+                if (overlap > 0)
+                {
+                    ((IProgress<string>)logProgress).Report(
+                        $"{overlap:N0} textures already have their original in the backup of the earlier run. They aren't backed up again.");
+                }
+
+                return Runner.Execute(pkg, plan, backupBase, msg => ((IProgress<string>)logProgress).Report(msg), ct, barProgress, mode, held);
+            });
             var check = await Task.Run(() => Verifier.Run(pkg));
             _runWatch.Stop();
             string took = _runWatch.Elapsed.ToString(@"m\:ss", CultureInfo.InvariantCulture);
@@ -1241,7 +1253,7 @@ internal sealed class MainForm : Form
             string backupNote = mode == BackupMode.None ? " No backup was kept." : string.Empty;
             bool zipFailed = false;
             if (mode == BackupMode.Zip && result.Replaced > 0 && !ct.IsCancellationRequested
-                && BackupSession.TryLoad(result.SessionDir) is { } session)
+                && BackupSession.TryLoad(result.SessionDir) is { OwnOriginals: > 0 } session)
             {
                 var (before, after, error) = await CompressSessionsAsync([session], ct);
                 if (error is null)
@@ -1491,7 +1503,7 @@ internal sealed class MainForm : Form
         }
 
         string nl = Environment.NewLine;
-        int files = chain.Sum(s => s.Info.FilesReplaced);
+        int files = chain.Sum(s => s.OwnOriginals);
         var zips = chain.Where(s => s.IsZip).ToList();
         string runs = chain.Count == 1
             ? $"from the run of {session.Info.StartedUtc.ToLocalTime():yyyy-MM-dd HH:mm} are restored."

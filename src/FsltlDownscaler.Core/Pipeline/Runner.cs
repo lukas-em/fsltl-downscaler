@@ -17,8 +17,13 @@ public static class Runner
     /// With <see cref="BackupMode.Zip"/> the run keeps its originals in a folder like <see cref="BackupMode.Folder"/>.
     /// The caller packs them afterwards with <see cref="BackupSession.CompressToZip"/>.
     /// </summary>
+    /// <param name="originalsHeldElsewhere">
+    /// Package-relative paths whose original an older run of the restore chain already holds (see <see cref="HeldByChain"/>).
+    /// These files are replaced without a backup of their own, so a second run (e.g. 1024 px, then 512 px) doesn't back up
+    /// the 1024 px files again. Restore then has to undo the whole chain, which it always does.
+    /// </param>
     public static RunResult Execute(PackageContext pkg, Plan plan, string backupBaseDir, Action<string> log, CancellationToken ct,
-        IProgress<(int Done, int Total)>? progress = null, BackupMode mode = BackupMode.Folder)
+        IProgress<(int Done, int Total)>? progress = null, BackupMode mode = BackupMode.Folder, ISet<string>? originalsHeldElsewhere = null)
     {
         var layout = LayoutFile.Load(pkg.LayoutPath);
         var (manifestText, manifestBom) = TextFiles.ReadUtf8(pkg.ManifestPath);
@@ -38,6 +43,7 @@ public static class Runner
         string status = "completed";
         Exception? metaError = null;
         int processed = 0;
+        int keptInOlder = 0;
         int total = plan.ToProcess.Count();
 
         void ProcessOne(TexturePlan item)
@@ -64,7 +70,13 @@ public static class Runner
                     oldLayoutSize = s;
                 }
 
-                session.ReplaceFile(pkg, item.FullPath, result);
+                bool held = mode != BackupMode.None && originalsHeldElsewhere?.Contains(LayoutFile.Normalize(item.RelPath)) == true;
+                session.ReplaceFile(pkg, item.FullPath, result, held);
+                if (held)
+                {
+                    Interlocked.Increment(ref keptInOlder);
+                }
+
                 long fileTime = new FileInfo(item.FullPath).LastWriteTimeUtc.ToFileTimeUtc();
                 done.Add(new Done(item.RelPath, oldLayoutSize, result.LongLength, fileTime, item.InLayout));
             }
@@ -147,6 +159,7 @@ public static class Runner
             session.Info.Status = status;
             session.Info.FinishedUtc = DateTime.UtcNow;
             session.Info.FilesReplaced = done.Count;
+            session.Info.FilesKeptInOlderBackup = keptInOlder;
             session.Info.BytesBefore = done.Sum(d => d.OldLayoutSize);
             session.Info.BytesAfter = done.Sum(d => d.NewSize);
             session.Info.FinalLayoutSha256 = BackupSession.Sha256(pkg.LayoutPath);
@@ -163,6 +176,30 @@ public static class Runner
 
         return new RunResult(done.Count, errors.Count, session.Info.BytesBefore, session.Info.BytesAfter,
             session.Dir, status, errors.ToList());
+    }
+
+    /// <summary>
+    /// Originals the restore chain of an already downscaled package holds. A new run on top of it doesn't need to
+    /// back these files up again: restoring the chain brings back the originals anyway.
+    /// Empty when the package isn't downscaled by this tool or has no restorable backup.
+    /// </summary>
+    public static HashSet<string> HeldByChain(PackageStatus status)
+    {
+        var held = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (status.Kind != PackageKind.DownscaledByTool)
+        {
+            return held;
+        }
+
+        foreach (var session in status.RestoreChain)
+        {
+            foreach (string rel in session.HeldPaths())
+            {
+                held.Add(LayoutFile.Normalize(rel));
+            }
+        }
+
+        return held;
     }
 
     /// <summary>The new file must parse cleanly, be within target and have exactly the expected data length.</summary>

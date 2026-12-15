@@ -132,9 +132,15 @@ internal static class Program
             cts.Cancel();
         };
 
-        var result = Runner.Execute(pkg, plan, backupBase, Console.WriteLine, cts.Token, null, o.Mode);
+        var held = o.Mode == BackupMode.None ? new HashSet<string>() : HeldByLatestChain(pkg, sessions);
+        if (held.Count > 0)
+        {
+            Console.WriteLine($"{held.Count:N0} originals are already in the backup of earlier runs. These files aren't backed up again.");
+        }
+
+        var result = Runner.Execute(pkg, plan, backupBase, Console.WriteLine, cts.Token, null, o.Mode, held);
         if (o.Mode == BackupMode.Zip && result.Replaced > 0 && result.Status is "completed" or "cancelled" or "failed"
-            && BackupSession.TryLoad(result.SessionDir) is { } done)
+            && BackupSession.TryLoad(result.SessionDir) is { OwnOriginals: > 0 } done)
         {
             long zipBytes = done.CompressToZip(Console.WriteLine, null, CancellationToken.None);
             Console.WriteLine($"Backup compressed: {Gb(done.Info.BytesBefore)} -> {Gb(zipBytes)}");
@@ -152,6 +158,28 @@ internal static class Program
         Console.WriteLine($"Backup:   {result.SessionDir}");
         Console.WriteLine();
         return Verify(pkg) == 0 && result.Failed == 0 && result.Status == "completed" ? 0 : 4;
+    }
+
+    /// <summary>Originals held by the restore chain that ends with the run that left the current layout.json behind.</summary>
+    private static HashSet<string> HeldByLatestChain(PackageContext pkg, List<BackupSession> sessions)
+    {
+        var held = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string current = BackupSession.Sha256(pkg.LayoutPath);
+        var latest = sessions.FirstOrDefault(s => s.Info.Status is "completed" or "cancelled" or "failed");
+        if (latest is null || !string.Equals(latest.Info.FinalLayoutSha256, current, StringComparison.OrdinalIgnoreCase))
+        {
+            return held;
+        }
+
+        foreach (var s in PackageInspector.RestorablePart(PackageInspector.Chain(sessions, latest)))
+        {
+            foreach (string rel in s.HeldPaths())
+            {
+                held.Add(LayoutFile.Normalize(rel));
+            }
+        }
+
+        return held;
     }
 
     private static int Restore(PackageContext pkg, Options o)
