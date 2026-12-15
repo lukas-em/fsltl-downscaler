@@ -2,22 +2,31 @@
 
 A free Windows tool that reduces the texture size of **FSLTL Traffic Base** for **MSFS 2020** and **MSFS 2024**. It also updates `layout.json` and `manifest.json`, so MSFS loads the package without any further steps.
 
-Example: FSLTL 1.7.0 at 1024 px shrinks from 55.9 GB to 5.9 GB.
+Example: FSLTL 1.7.3 with the VATSIM add-on at 1024 px shrinks from 55.9 GB to 5.9 GB.
 
 **Download:** [FSLTL Downscaler on Flightsim.to](https://flightsim.to/addon/119267/fsltl-downscaler-smaller-fsltl-textures-more-fps-in-msfs-2024)
 
 ## How to use
 
-1. Close MSFS.
+1. Close MSFS and the FSLTL Installer.
 2. Unzip the archive to any folder, for example your Desktop. Don't put it into your Community folder.
 3. Double-click `FSLTL-Downscaler.exe`.
 4. The tool finds FSLTL for MSFS 2020 and MSFS 2024 automatically. If you have both, click "Change" to switch. If FSLTL isn't found, click "Change" and select the `fsltl-traffic-base` folder inside your Community folder. Linked folders (e.g. Addon Linker) are supported.
 5. Choose a texture size: 2048 (High quality), 1024 (Recommended) or 512 (Max performance). The tool shows the resulting size before you start. Click "Downscale".
 6. On your first run, choose how the original textures are kept. "Folder" is preselected and recommended. See [Safety](#safety) for the options.
 
-Click "Restore original" to put the original textures back. If you downscaled more than once (e.g. first 1024 px, then 512 px), all runs are undone in one go. A progress bar shows how far it is. A ZIP backup is unpacked for this and needs the full size of the originals as free space. After an FSLTL update the full-size textures are back. Just run the tool again. The tool tells you when an old backup from before the update is left over and offers to delete it.
+Click "Restore original" to put the original textures back. If you downscaled more than once (e.g. first 1024 px, then 512 px), all runs are undone in one go. A progress bar shows how far it is. A ZIP backup is unpacked for this and needs the full size of the originals as free space.
 
 Something isn't working? Open "Advanced options", click "Copy diagnostics" and paste the text into your comment on Flightsim.to or into a GitHub issue. It contains folder paths, which may include your Windows user name. If a run without backup was interrupted, the tool shows "Repair package". It brings `layout.json` and `manifest.json` back in line with the textures on disk.
+
+## FSLTL Installer
+
+Since version 1.7.3, FSLTL comes with its own installer. FSLTL Downscaler works with packages installed this way, including the optional VATSIM add-on. It sits in the same `fsltl-traffic-base` folder and is downscaled along with the rest.
+
+* **Don't click "Repair" in the FSLTL Installer.** After a downscale the installer says that files are missing or damaged and offers "Repair". That's expected: the installer compares every file with its own list, and the downscaled textures no longer match. "Repair" downloads the full-size textures again and undoes the downscale.
+* **After an FSLTL update** (or a repair) the full-size textures are back. Just run the tool again. The tool tells you when an old backup from before the update is left over and offers to delete it.
+* The tool doesn't change the installer's file `fsltl-install-state.json`.
+* Close the FSLTL Installer before you downscale or restore. The tool checks this.
 
 ## How it works
 
@@ -32,7 +41,7 @@ Something isn't working? Open "Advanced options", click "Copy diagnostics" and p
 * Before your first run you choose how the originals are kept. You can change this later under "Advanced options".
   * **Folder** (recommended, preselected): fast, takes as much space as the originals.
   * **ZIP**: compressed after the run, FSLTL textures shrink to about a fifth. Every file is checked against its original before the folder is removed. An existing folder backup can be converted later with "Compress to ZIP".
-  * **No backup** (not recommended, at your own risk): originals are deleted, "Restore original" isn't possible. To get them back, reinstall FSLTL.
+  * **No backup** (not recommended, at your own risk): originals are deleted, "Restore original" isn't possible. To get them back, use "Repair" in the FSLTL Installer or reinstall FSLTL.
 * With a folder or ZIP backup, every original file is moved to `FSLTL-Downscaler-Backup` next to your Community folder before anything is replaced. If FSLTL is linked into the Community folder, the backup is created on the same drive as the real FSLTL folder. If you move the FSLTL folder later, the tool still finds its backup. Disk space is only freed once you delete the backup with the "Delete backup" button. After that, "Restore original" is no longer possible.
 * No internet access, no admin rights, no telemetry.
 * Windows 10 or 11, 64 bit. No installation needed.

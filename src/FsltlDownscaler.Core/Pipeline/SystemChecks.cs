@@ -7,17 +7,35 @@ namespace FsltlDownscaler.Pipeline;
 public static class SystemChecks
 {
     private static readonly string[] SimProcessNames = ["FlightSimulator2024", "FlightSimulator"];
+    private static readonly string[] InstallerProcessNames = ["fsltl-installer"];
 
+    /// <summary>
+    /// Neither MSFS nor the FSLTL Installer may run while the package is changed.
+    /// MSFS keeps the files open, the installer checks and replaces them itself.
+    /// </summary>
     public static void EnsureSimulatorNotRunning()
     {
-        foreach (var name in SimProcessNames)
+        if (AnyRunning(SimProcessNames))
+        {
+            throw new UserException("Microsoft Flight Simulator is running. Please close it first.");
+        }
+
+        if (AnyRunning(InstallerProcessNames))
+        {
+            throw new UserException("The FSLTL Installer is running. Please close it first.");
+        }
+    }
+
+    private static bool AnyRunning(IEnumerable<string> names)
+    {
+        foreach (var name in names)
         {
             var procs = Process.GetProcessesByName(name);
             try
             {
                 if (procs.Length > 0)
                 {
-                    throw new UserException("Microsoft Flight Simulator is running. Please close it first.");
+                    return true;
                 }
             }
             finally
@@ -28,6 +46,8 @@ public static class SystemChecks
                 }
             }
         }
+
+        return false;
     }
 
     /// <summary>

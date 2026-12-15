@@ -126,6 +126,8 @@ internal sealed class MainForm : Form
     private string? _simulator;
     private ScanResult? _scan;
     private PackageStatus? _status;
+    private InstallerState? _installer;
+    private string? _installerError;
     private Plan? _plan;
     private int _target = 1024;
     private CancellationTokenSource? _scanCts;
@@ -662,6 +664,8 @@ internal sealed class MainForm : Form
         _scan = null;
         _status = null;
         _plan = null;
+        _installer = null;
+        _installerError = null;
         _scanError = null;
         _simulator = null;
 
@@ -701,11 +705,12 @@ internal sealed class MainForm : Form
 
         try
         {
-            var (scan, status) = await Task.Run(() =>
+            var (scan, status, installer, installerError) = await Task.Run(() =>
             {
                 var layout = LayoutFile.Load(pkg.LayoutPath);
                 var s = Planner.Scan(pkg, layout, null, cts.Token);
-                return (s, PackageInspector.Inspect(pkg, s));
+                var (inst, instError) = LoadInstallerState(pkg);
+                return (s, PackageInspector.Inspect(pkg, s), inst, instError);
             }, cts.Token);
 
             if (_scanCts != cts)
@@ -715,6 +720,8 @@ internal sealed class MainForm : Form
 
             _scan = scan;
             _status = status;
+            _installer = installer;
+            _installerError = installerError;
             Log($"Checked {scan.Items.Count:N0} textures. State: {Describe(status)}.");
             if (status.MovedFrom is { } movedFrom)
             {
@@ -724,6 +731,20 @@ internal sealed class MainForm : Form
             if (status.Backups.Count > 0)
             {
                 Log($"Backups of this package: {status.Backups.Count}, {status.BackupFiles:N0} original textures, {SizeText(status.BackupBytes)}.");
+            }
+
+            if (installer is not null)
+            {
+                Log($"Installed with the FSLTL Installer ({InstallerSummary(installer)}).");
+                if (installer.TexturesChanged > 0)
+                {
+                    Log($"The FSLTL Installer will show {installer.TexturesChanged:N0} textures as damaged and offer \"Repair\". " +
+                        "Ignore it: Repair downloads the full-size textures again.");
+                }
+            }
+            else if (installerError is not null)
+            {
+                Log($"Could not read {InstallerState.FileName}: {installerError}");
             }
 
             RecomputePlans();
@@ -751,6 +772,27 @@ internal sealed class MainForm : Form
             }
         }
     }
+
+    /// <summary>Reads fsltl-install-state.json. Only for information, a broken file never blocks the tool.</summary>
+    private static (InstallerState? State, string? Error) LoadInstallerState(PackageContext pkg)
+    {
+        try
+        {
+            return (InstallerState.TryLoad(pkg), null);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return (null, ex.Message);
+        }
+    }
+
+    private static string InstallerSummary(InstallerState s) =>
+        $"FSLTL {s.Version ?? "?"}, channel {s.Channel ?? "?"}, sets: {(s.Sets.Count == 0 ? "none" : string.Join(", ", s.Sets))}";
+
+    /// <summary>Text for the end of a run, when FSLTL was installed with the FSLTL Installer.</summary>
+    private const string InstallerRepairNote =
+        " The FSLTL Installer will now say that files are damaged and offer \"Repair\". Don't click it, " +
+        "it downloads the full-size textures again. After an update in the installer, run this tool again.";
 
     private void SelectTarget(int px)
     {
@@ -1216,7 +1258,8 @@ internal sealed class MainForm : Form
             if (result.Status == "completed" && result.Failed == 0 && layoutOk)
             {
                 ShowBanner(zipFailed ? GlyphInfo : GlyphOk, zipFailed ? _t.Warning : _t.Success, zipFailed ? _t.WarningSoft : _t.SuccessSoft,
-                    $"Done. {result.Replaced:N0} textures were downscaled to {plan.Target} px in {took} min.{backupNote} You can start MSFS now.");
+                    $"Done. {result.Replaced:N0} textures were downscaled to {plan.Target} px in {took} min.{backupNote} You can start MSFS now." +
+                    (InstallerState.Exists(pkg) ? InstallerRepairNote : string.Empty));
             }
             else if (result.Status == "cancelled")
             {
@@ -1719,6 +1762,12 @@ internal sealed class MainForm : Form
             Line($"  Backup folder: {BackupBase}, mode: {_backupMode}");
             Line($"  Backup volume: {Safe(() => PathResolver.VolumeRootOf(BackupBase))}, " +
                  $"same as package: {Safe(() => PathResolver.SameVolume(pkg.Root, PathResolver.NearestExisting(BackupBase)) ? "yes" : "no")}");
+            Line(_installer is { } inst
+                ? $"  FSLTL Installer: {InstallerSummary(inst)}, {inst.Files:N0} files, " +
+                  $"{inst.TexturesChanged:N0} of {inst.Textures:N0} textures differ from its list"
+                : _installerError is not null
+                    ? $"  FSLTL Installer: {InstallerState.FileName} unreadable ({_installerError})"
+                    : $"  FSLTL Installer: {(_scanning ? "checking" : "not used")}");
             if (_status is { } st)
             {
                 Line($"  State: {Describe(st)}, package size {Gb1(st.PackageSize)}" +

@@ -1,0 +1,9 @@
+# Keep LF line endings in the repository and in the working copy on every machine.
+* text=auto eol=lf
+
+# Binary files
+*.ico binary
+*.png binary
+*.zip binary
+*.exe binary
+*.dll binary

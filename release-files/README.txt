@@ -6,11 +6,12 @@ WHAT IT DOES
 Reduces the texture size of FSLTL Traffic Base for MSFS 2020 and MSFS 2024 and
 updates layout.json and manifest.json, so MSFS loads the package without any
 further steps.
-Example: FSLTL 1.7.0 at 1024 px shrinks from 55.9 GB to 5.9 GB.
+Example: FSLTL 1.7.3 with the VATSIM add-on at 1024 px shrinks from
+55.9 GB to 5.9 GB.
 Less VRAM use, more FPS at busy airports. The traffic itself stays the same.
 
 HOW TO USE
-1. Close MSFS.
+1. Close MSFS and the FSLTL Installer.
 2. Unzip this archive to any folder, for example your Desktop.
    Don't put it into your Community folder.
 3. Double-click FSLTL-Downscaler.exe.
@@ -41,7 +42,7 @@ Under "Advanced options" you can choose how the originals are kept:
   An existing folder backup can be compressed with "Compress to ZIP".
 - No backup: the originals are deleted. This frees the most space, but
   "Restore original" isn't possible. To get the full-size textures back,
-  reinstall FSLTL.
+  use "Repair" in the FSLTL Installer or reinstall FSLTL.
 
 UNDO
 Click "Restore original" to put the original textures back. If you
@@ -49,10 +50,16 @@ downscaled more than once (e.g. first 1024 px, then 512 px), all runs are
 undone in one go. A ZIP backup is unpacked for this and needs the full size
 of the originals as free space.
 
-AFTER AN FSLTL UPDATE
-The FSLTL installer brings back the full-size textures. Run the tool again.
-The tool shows when an old backup from before the update is left over and
-offers to delete it. It can't be restored into the new FSLTL version.
+FSLTL INSTALLER
+FSLTL 1.7.3 and newer come with their own installer. The tool works with it,
+including the optional VATSIM add-on, which is downscaled along with the rest.
+- Don't click "Repair" in the FSLTL Installer. After a downscale it says that
+  files are missing or damaged. That's expected, the downscaled textures no
+  longer match its file list. "Repair" downloads the full-size textures again.
+- After an FSLTL update (or a repair) the full-size textures are back. Run the
+  tool again. It shows when an old backup from before the update is left over
+  and offers to delete it. It can't be restored into the new FSLTL version.
+- Close the FSLTL Installer before you downscale or restore.
 
 PROBLEMS
 Click "Advanced" and then "Copy diagnostics". Paste the text into your comment
