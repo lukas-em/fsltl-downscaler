@@ -66,6 +66,17 @@ internal static class Program
             Console.Error.WriteLine($"Error: {ex.Message}");
             return 2;
         }
+        catch (PackageAccessException ex)
+        {
+            Console.Error.WriteLine($"Error: {ex.Message}");
+            Console.Error.WriteLine();
+            foreach (var line in AccessCheck.Describe(ex.Path))
+            {
+                Console.Error.WriteLine($"  {line}");
+            }
+
+            return 2;
+        }
         catch (Exception ex)
         {
             Console.Error.WriteLine($"Unexpected error: {ex}");

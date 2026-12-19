@@ -135,6 +135,7 @@ internal sealed class MainForm : Form
     private bool _scanning;
     private bool _busy;
     private string? _scanError;
+    private PackageAccessException? _accessError;
     private (int Done, int Total)? _runProgress;
     private string _progressTitle = "Downscaling";
     private string? _progressUnit = "textures";
@@ -667,6 +668,12 @@ internal sealed class MainForm : Form
         _installer = null;
         _installerError = null;
         _scanError = null;
+        if (_accessError is not null)
+        {
+            _banner.Visible = false;
+            _accessError = null;
+        }
+
         _simulator = null;
 
         try
@@ -681,6 +688,12 @@ internal sealed class MainForm : Form
 
             _ = ScanAsync();
         }
+        catch (PackageAccessException ex)
+        {
+            _scanError = ex.ShortMessage;
+            Log($"Not usable: {path} ({ex.InnerException?.Message ?? ex.Message})");
+            ShowAccessProblem(ex);
+        }
         catch (Exception ex) when (ex is UserException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
             _scanError = ex.Message;
@@ -688,6 +701,19 @@ internal sealed class MainForm : Form
         }
 
         UpdateUi();
+    }
+
+    /// <summary>
+    /// Windows denied access to the package. Says why and how to fix the folder's permissions.
+    /// No "run as administrator": the tool is meant to work without admin rights, and backups made
+    /// as administrator could later need admin rights to restore or delete.
+    /// </summary>
+    private void ShowAccessProblem(PackageAccessException ex)
+    {
+        _accessError = ex;
+        Log(ex.Message.Replace(Environment.NewLine + Environment.NewLine, " ", StringComparison.Ordinal));
+        _logCard.Visible = true;
+        ShowBanner(GlyphWarning, _t.Warning, _t.WarningSoft, ex.Message);
     }
 
     private async Task ScanAsync()
@@ -759,8 +785,18 @@ internal sealed class MainForm : Form
         {
             if (_scanCts == cts)
             {
-                _scanError = $"Could not read the package: {ex.Message}";
-                Log($"ERROR: {ex.Message}");
+                if (ex is UnauthorizedAccessException denied)
+                {
+                    var access = AccessCheck.Denied(pkg.Root, pkg.Root, pkg.IsLinked ? pkg.SelectedPath : null, denied);
+                    _scanError = access.ShortMessage;
+                    Log($"ERROR: {ex.Message}");
+                    ShowAccessProblem(access);
+                }
+                else
+                {
+                    _scanError = $"Could not read the package: {ex.Message}";
+                    Log($"ERROR: {ex.Message}");
+                }
             }
         }
         finally
@@ -1745,7 +1781,8 @@ internal sealed class MainForm : Form
 
         Line($"FSLTL Downscaler {AppVersion} diagnostics, {DateTime.Now:yyyy-MM-dd HH:mm}");
         Line($"Windows: {RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture}), .NET {Environment.Version}, " +
-             $"{(_t.Dark ? "dark" : "light")} mode, {DeviceDpi} dpi");
+             $"{(_t.Dark ? "dark" : "light")} mode, {DeviceDpi} dpi, " +
+             $"{(AccessCheck.IsElevated ? "running as administrator" : "normal user rights")}");
         Line(string.Empty);
 
         Line("Detected packages:");
@@ -1806,6 +1843,20 @@ internal sealed class MainForm : Form
             else
             {
                 Line($"  State: {(_scanning ? "checking" : _scanError ?? "unknown")}");
+            }
+        }
+
+        if (_accessError is { } access)
+        {
+            Line(string.Empty);
+            Line("Access denied:");
+            foreach (var p in new[] { access.Path, access.Root }.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                Line($"  {p}");
+                foreach (var d in AccessCheck.Describe(p))
+                {
+                    Line($"    {d}");
+                }
             }
         }
 

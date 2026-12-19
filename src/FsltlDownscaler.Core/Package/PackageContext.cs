@@ -54,7 +54,16 @@ public sealed class PackageContext
             throw new UserException("layout.json not found. Please select the fsltl-traffic-base folder.");
         }
 
-        JsonNode? node = JsonNode.Parse(File.ReadAllText(manifest));
+        // A denied access shows up here first. Say what it means instead of "Access to the path is denied".
+        string? link = string.Equals(root, selected, StringComparison.OrdinalIgnoreCase) ? null : selected;
+        string manifestText = AccessCheck.Guard(manifest, root, link, () => File.ReadAllText(manifest));
+        AccessCheck.Guard(layout, root, link, () =>
+        {
+            using var probe = new FileStream(layout, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
+            return true;
+        });
+
+        JsonNode? node = JsonNode.Parse(manifestText);
         string title = node?["title"]?.GetValue<string>() ?? string.Empty;
         string version = node?["package_version"]?.GetValue<string>() ?? "?";
 

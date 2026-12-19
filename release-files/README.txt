@@ -67,6 +67,12 @@ Click "Advanced" and then "Copy diagnostics". Paste the text into your comment
 on Flightsim.to. It contains folder paths, which may include your Windows user
 name. Nothing is sent anywhere by the tool.
 
+If the tool says Windows doesn't allow it to open manifest.json, the
+permissions of the FSLTL folder don't include your Windows user (common when
+FSLTL is linked in from another drive). Right-click the real FSLTL folder,
+Properties > Security, and give your user Full control for the folder and
+everything in it. The tool itself doesn't need admin rights.
+
 UNINSTALL
 Delete FSLTL-Downscaler.exe. Settings are stored in %APPDATA%\FSLTL-Downscaler.
 
